@@ -8,4 +8,4 @@
 
 #define FOR_EACH_QUEUE(X) \
     X(NullQueue) \
-    X(MutexQueue) \
+    X(MutexQueue)
