@@ -36,4 +36,4 @@ inline Counters take(){
     #define STAT_CAS_ATTEMPT() ((void)0)
     #define STAT_CAS_FAIL() ((void)0)
     #define STAT_FAA() ((void)0)
-#endif
+#endif 
