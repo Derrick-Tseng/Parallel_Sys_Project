@@ -2,9 +2,9 @@
 #include <exception>
 #include <string>
 
-#include "./bench/config.hpp"
-#include "./bench/harness.hpp"
-#include "./bench/topology.hpp"
+#include "config.hpp"
+#include "harness.hpp"
+#include "topology.hpp"
 
 int main(int argc, char** argv) {
     Config cfg;
