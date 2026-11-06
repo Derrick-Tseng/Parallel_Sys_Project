@@ -157,7 +157,7 @@ void counter_worker(Shared& sh, std::atomic<uint64_t>& counter, int id, int cpu,
             ops0 = ops;
             qstats::take(); //clear the counter
         }
-        ifconstexpr(UseFaa){
+        if constexpr (UseFaa){
             counter.fetch_add(1);
             STAT_FAA();
         }

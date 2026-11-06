@@ -23,7 +23,7 @@ inline Counters take(){
 #if defined(QUEUE_STATS)
     inline constexpr bool kEnabled = true;
 #else
-    inline constexpr bool kEnbled = false;
+    inline constexpr bool kEnabled = false;
 #endif
 
 }
