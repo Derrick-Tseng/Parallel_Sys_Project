@@ -2,10 +2,12 @@
 
 #include "mutex_queue.hpp"
 #include "null_queue.hpp"
+#include "spin_queue.hpp"
 
 // The one list of queues
 // The benchmark and the tests both loop over it
 
 #define FOR_EACH_QUEUE(X) \
     X(NullQueue) \
-    X(MutexQueue)
+    X(MutexQueue) \
+    X(SpinQueue)
