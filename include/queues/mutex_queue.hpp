@@ -5,6 +5,7 @@
 #include <mutex>
 
 #include "queue_interface.hpp"
+#include "queues/stall.hpp"
 
 class MutexQueue{
     public:
@@ -18,6 +19,7 @@ class MutexQueue{
                 return false;
             }
             items_.push_back(v);
+            STALL_POINT();   // inside the lock, like the other lock-based queues
             return true;
         }
 
@@ -28,6 +30,7 @@ class MutexQueue{
             }
             out = items_.front();
             items_.pop_front();
+            STALL_POINT();
             return true;
         }
     
