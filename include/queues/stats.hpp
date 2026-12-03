@@ -29,7 +29,7 @@ inline Counters take(){
 }
 
 #if defined(QUEUE_STATS)
-    #define  STAT_CAS_ATTEMPT() (++qstats:tls.cas_attempts)
+    #define STAT_CAS_ATTEMPT() (++qstats::tls.cas_attempts)
     #define STAT_CAS_FAIL() (++qstats::tls.cas_failures)
     #define STAT_FAA() (++qstats::tls.faa_ops)
 #else
