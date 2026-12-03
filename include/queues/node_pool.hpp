@@ -66,7 +66,8 @@ class NodePool{
     void deallocate(uint32_t idx){
         for(;;){
             uint64_t h = head_->load();
-            nodes_[idx].next.store(h);
+            const uint32_t own_tag = tag_of(nodes_[idx].next.load());
+            nodes_[idx].next.store(pack(index_of(h), own_tag + 1));
             STAT_CAS_ATTEMPT();
             if(head_->compare_exchange_weak(h, pack(idx, tag_of(h) + 1))){
                 return;
