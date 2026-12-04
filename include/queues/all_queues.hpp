@@ -4,6 +4,7 @@
 #include "null_queue.hpp"
 #include "spin_queue.hpp"
 #include "two_lock_queue.hpp"
+#include "ms_queue.hpp"
 
 // The one list of queues
 // The benchmark and the tests both loop over it
@@ -12,4 +13,5 @@
     X(NullQueue) \
     X(MutexQueue) \
     X(SpinQueue) \
-    X(TwoLockQueue)
+    X(TwoLockQueue) \
+    X(MsQueue)
