@@ -27,7 +27,7 @@ class MsQueue {
             return false;
         }
         pool_[n].value.store(v);
-        pool_[n].next.store(pack(NodePool::kNull, tag_of(pool_[n].next.load()+1)));
+        pool_[n].next.store(pack(NodePool::kNull, tag_of(pool_[n].next.load()) + 1));
 
         // link
         uint64_t t;
@@ -47,8 +47,9 @@ class MsQueue {
             }
             else{
                 STAT_CAS_ATTEMPT();
-                tail_->compare_exchange_weak(t, pack(index_of(next), tag_of(t) + 1));
-                STAT_CAS_FAIL();
+                if(!tail_->compare_exchange_weak(t, pack(index_of(next), tag_of(t) + 1))){
+                    STAT_CAS_FAIL();
+                }
             }
         }
 
