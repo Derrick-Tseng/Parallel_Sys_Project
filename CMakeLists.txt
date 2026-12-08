@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(queues CXX)
+project(queues C CXX)
 
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_BINARY_DIR)
   message(FATAL_ERROR "Don't run cmake in the repo root. Use `make`, `make tsan` or `make stats`.")
@@ -8,6 +8,9 @@ endif()
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_C_STANDARD 11)          # the SCQ ring code is C11
+set(CMAKE_C_STANDARD_REQUIRED ON)
+set(CMAKE_C_FLAGS_RELEASE "-O2 -DNDEBUG")
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)   # lets VS Code / clangd see the real flags
 set(CMAKE_CXX_FLAGS_RELEASE "-O2 -DNDEBUG")
 if(NOT CMAKE_BUILD_TYPE)
@@ -40,6 +43,14 @@ target_link_libraries(common INTERFACE Threads::Threads)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
   target_compile_options(common INTERFACE -march=native)   # server only, never on the Mac
 endif()
+# SCQ (authors' ring code in third_party/scq, our C glue in src/scq.c), built
+# into every target that links `common`. SYSTEM hides warnings from their code.
+if(EXISTS ${CMAKE_SOURCE_DIR}/src/scq.c)
+  target_sources(common INTERFACE ${CMAKE_SOURCE_DIR}/src/scq.c)
+  target_include_directories(common INTERFACE ${CMAKE_SOURCE_DIR}/src)
+  target_include_directories(common SYSTEM INTERFACE ${CMAKE_SOURCE_DIR}/third_party/scq)
+endif()
+
 if(QUEUE_STATS)
   target_compile_definitions(common INTERFACE QUEUE_STATS)
 endif()
