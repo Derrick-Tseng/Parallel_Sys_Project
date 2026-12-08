@@ -249,9 +249,13 @@ Timeline drive(Shared& sh, const Topology& topo, std::vector<ThreadResult>& resu
             tl.samples.push_back({double(now - tl.t0) / 1e6, double(now - prev_t) / 1e6, ops - prev_ops});
             prev_ops = ops;
             prev_t = now;
-            
+
             if(now >= end){
                 break;
+            }
+            // if the sampler woke up late, skip the ticks it missed
+            while (next + step <= now){
+                next += step;
             }
         }
     }
