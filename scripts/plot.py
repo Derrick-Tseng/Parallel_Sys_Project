@@ -74,6 +74,11 @@ def load(path, args):
     if args.queues:
         df = df[df["queue"].isin(args.queues.split())]
     df = apply_filters(df, args.where)
+    if args.metric == "ok_mops_per_s" and "ok_mops_per_s" not in df.columns:
+        # successful operations only: ops counts every attempt, including
+        # dequeues that found the queue empty and enqueues that found it full
+        ok = df["ops"] - df["empty_deqs"] - df["failed_enqs"]
+        df["ok_mops_per_s"] = ok / df["measured_s"] / 1e6
     if "/" in args.metric:   # a ratio of two columns, e.g. cas_failures/ops
         num, den = args.metric.split("/", 1)
         for col in (num, den):
