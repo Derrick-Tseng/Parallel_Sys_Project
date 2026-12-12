@@ -2,62 +2,132 @@
 
 Benchmarks comparing concurrent FIFO queues (lock-based vs. lock-free) in C++20.
 Standard library and pthreads only. Builds on macOS (Apple clang) and Linux x86-64
-(GCC or Clang).
+(GCC or Clang). Measurements are meant to run on the Linux server; the Mac is for
+development and the pilot run.
 
-> **Status:** bare scaffold. Only the build system, the layout and the lab
-> notebook exist. There is no C++ yet; benchmark code and scripts will be added
-> when they are needed.
+| Queue | Kind |
+|---|---|
+| `mutex` | one `std::mutex` around the whole queue |
+| `spin` | one spinlock around the whole queue |
+| `two_lock` | Michael-Scott two-lock queue (separate head and tail locks) |
+| `ms` | Michael-Scott lock-free queue (CAS) |
+| `scq` | SCQ ring from the authors' code in `third_party/scq` |
+| `null` | does nothing; measures the harness ceiling |
 
 ## Layout
 
 ```
-CMakeLists.txt  Makefile  .gitignore
 include/queues/   queue headers (header-only)
-tests/            test programs
+bench/            benchmark harness and the `bench` executable
+src/, third_party/scq/   SCQ ring code (C11) and our glue
+tests/            fifo, stress and node-pool tests
+scripts/          setup, sweep, plotting (see below)
+results/          CSV output, one file per figure
+figures/          plots (PDF + PNG, named with the git hash)
 notes/            lab-notebook.md
-results/          CSV output (kept in git)
-figures/          plots
 ```
 
 ## Build and test
 
 ```
-make          # release build in build/   (-O2 -g -fno-omit-frame-pointer; -march=native on Linux x86-64)
-make tsan     # ThreadSanitizer build in build-tsan/   (-O1 -g -fsanitize=thread)
-make stats    # release + QUEUE_STATS=ON in build-stats/   (CAS/FAA counters)
-make test     # builds, then runs ctest in both build/ and build-tsan/
+make          # release build in build/        (-O2; -march=native on Linux x86-64)
+make stats    # release + QUEUE_STATS in build-stats/   (CAS/FAA counters)
+make tsan     # build in build-tsan/ for the ThreadSanitizer test run
+make test     # builds release and tsan, then runs ctest in both
 make clean    # removes build*/
 ```
 
-The same commands work on macOS and Linux. Each target reconfigures first, so the
-`GIT_HASH` embedded in the executable tracks `HEAD` (it is `unknown` outside a git
-checkout).
+Each target reconfigures first, so the `GIT_HASH` stored in every CSV row tracks
+`HEAD` (`-dirty` means uncommitted changes, `unknown` outside a git checkout).
 
-**Adding source files:** edit the block marked `EDIT THESE` at the top of
-[CMakeLists.txt](CMakeLists.txt), which follows the usual makefile-template layout:
+## Running the experiments on the server
 
-| Variable | What it holds |
+Run every command from the repository root.
+
+**1. One-time setup** on a fresh Ubuntu 24.04 machine:
+
+```
+sudo apt-get update
+sudo apt-get install -y build-essential cmake git numactl tmux \
+  linux-tools-common "linux-tools-$(uname -r)"
+
+# let perf read all counters as a normal user (resets on reboot)
+sudo sysctl -w kernel.perf_event_paranoid=-1
+# fixed clock policy, if the machine allows it (best effort)
+sudo cpupower frequency-set -g performance
+
+make && make stats && make test
+```
+
+**2. Check the machine** before any measurement:
+
+```
+mkdir -p results
+{
+  echo "# server profile, $(date -Iseconds), commit $(git describe --always --dirty --abbrev=7)"
+  echo; echo "## lscpu";                   lscpu
+  echo; echo "## numactl --hardware";      numactl --hardware
+  echo; echo "## kernel and governor";     uname -r
+  cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor
+  echo; echo "## perf_event_paranoid";     cat /proc/sys/kernel/perf_event_paranoid
+  echo; echo "## bench --topology";        ./build/bench --topology
+} > results/server-profile.txt 2>&1
+
+# pinning check: every worker must land on the CPU it asked for
+./build/bench --queue mutex --threads 24 --warmup 0.1 --window 0.3 --out /tmp/pincheck.csv 2>&1 | grep '^pinning'
+tail -1 /tmp/pincheck.csv | grep -q ',true$' && echo "pinning ok"
+```
+
+If the `pinning` line says `FAILED`, or `pinning ok` is not printed, fix that before
+measuring. The profile in `results/server-profile.txt` records the machine for the report.
+
+**3. Run the experiments** (use `tmux`; the full run is long):
+
+```
+bash scripts/run_experiments.sh pilot      # every figure once, short: checks the pipeline
+bash scripts/run_experiments.sh all        # F1 F2 F3 F4 F5 F7 F8 F9
+bash scripts/run_experiments.sh F2 F5      # or pick figures
+```
+
+Output goes to `results/<DAY>-<figure>.csv` (`DAY` defaults to today, `YYYYMMDD`).
+Settings can be overridden from the environment:
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `DAY` | today | date prefix of the result files |
+| `RESULTS` | `results` | output directory |
+| `REPS` | 5 | repetitions per configuration |
+| `WINDOW` / `WARMUP` | 2 / 0.5 | measured and warmup seconds |
+| `NUMA` | `numactl --interleave=all` | wrapper command; set `NUMA=` to disable |
+
+| Figure | Experiment |
 |---|---|
-| `EXECUTABLE` | name of the executable (`bench`) |
-| `CMPL_SRCS` | its `.cpp` files |
-| `TEST_SRCS` | one `.cpp` per test program; each becomes its own executable and a ctest test |
-| `HEADER_FILES` | optional; headers are found via the include path, listing them only helps IDEs |
-| `SPECIAL_FLAGS` | extra compile flags for every target |
-| `LIBS` | extra libraries to link (pthreads is already linked) |
+| F1 | CAS vs FAA on one shared counter |
+| F2 | throughput vs threads, all queues |
+| F3 | contention dial: local work between operations, 24 threads |
+| F4 | failed CAS per operation (stats build) |
+| F5 | producer/consumer splits, 24 threads |
+| F7 | one thread stalls for 0.2 s (interval mode) |
+| F8 | hardware counters per operation (`perf stat`) |
+| F9 | oversubscription: 24 to 96 threads |
 
-The lists ship empty (the entries are commented out), so nothing is built until you
-add files. Source directories other than `include/` must be added to the include path
-in `CMakeLists.txt` (see `queues_configure`) if headers are shared across them.
+**4. Make the figures:**
 
-## Decisions
+```
+DAY=20261211 bash scripts/make_figures.sh
+```
 
-- **Build types are `release` and `tsan` only.** `CMAKE_BUILD_TYPE` is lowercased
-  and anything else is rejected. The flags are exactly as specified, so
-  `NDEBUG` is *not* defined and `assert` stays active in release builds.
-- **`_GNU_SOURCE` is defined on Linux** for `pthread_setaffinity_np` and
-  `sched_getcpu`, and `CMAKE_CXX_EXTENSIONS` is off (`-std=c++20`).
-- **File lists live in `CMakeLists.txt`, explicit, no globbing.** The Makefile
-  stays a thin wrapper, so there is one source of truth. A listed file that does
-  not exist is a configure error, never silently skipped. `GIT_HASH` is defined
-  for the executable only, so a new commit does not rebuild the tests.
-- **`make test` uses `--no-tests=ignore`** so it succeeds while no tests exist.
+Reads `results/<DAY>-*.csv` and writes `figures/<name>-<git hash>.{pdf,png}`.
+Needs `python3` with `pandas` and `matplotlib`. Figures whose CSV is missing are
+skipped. Use `DAY=20261211-pilot` for the pilot results.
+
+## Running a single benchmark
+
+```
+./build/bench --queue ms --threads 8 --workload pairs --out /tmp/x.csv
+./build/bench --help
+```
+
+`scripts/sweep.sh` runs queue × thread-count grids in shuffled order (repetitions are
+the outer loop, so machine drift spreads across all configurations). It is configured
+by environment variables; see the header of the script.
