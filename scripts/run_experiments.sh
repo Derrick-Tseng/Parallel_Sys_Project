@@ -27,7 +27,7 @@ F2(){   # throughput vs threads, all queues
 }
 
 F3(){   # contention dial: local work at 24 threads
-  for lw in 0 100 250 500 1000 2000 4000; do
+  for lw in 0 100 250 500 1000 2000 4000 8000 16000; do
     sweep F3 QUEUES="$QUEUES_ALL" THREADS=24 LOCAL_WORK_NS=$lw
   done
 }
